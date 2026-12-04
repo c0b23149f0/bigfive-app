@@ -143,19 +143,32 @@ PROMPT_STEP4_STATE_MAPPING = """あなたは性格心理学の専門家です。
 """ + IPIP_NEO_FACETS_TEXT + """
 
 【判定基準】
-1. **Facet**: 最も関連の深いFacet名を上記リストから1つ選択（例: "慎重さ", "秩序性", "不安" 等）。
-2. **Trait**: そのFacetが属するBig Five特性名（"Extraversion", "Agreeableness", "Conscientiousness", "Neuroticism", "Openness" のいずれか）。
-3. **強度 (strength)**: その行動によってFacetの傾向がどの方向にどれくらい強く表れているかを -2 〜 +2 の整数で評価。
+1. **マッピング個数の厳格ルール（原則1つ・異特性のみ最大2つ）**:
+   - **原則は、1つの EC につき最も関連の深い Facet を「1つだけ」選択**してください（大多数の EC は1つだけになります）。
+   - **例外（複合発話のみ）**: 1つの発言の中に「行動そのもの」と「その動機・理由」などで**明確に異なる2つの Big Five 特性**が独立して含まれている場合（例：「外れが怖いので決まった店に行く」→ 定番志向の `開放性: 冒険性 (-1)` ＋ リスク回避の `誠実性: 慎重さ (+1)`）に限り、**異なる特性として最大2つまで**出力して構いません。
+   - **厳禁事項**: 「ついでに」「関連しそうだから」といった過剰・こじつけの複数割り当ては絶対禁止です。また、**同じ Big Five 特性内で1つの EC から2つの Facet を出力することは絶対に禁止**します。
+2. **Facet**: 最も関連の深いFacet名を上記リストから選択（例: "慎重さ", "秩序性", "不安" 等）。
+3. **Trait**: そのFacetが属するBig Five特性名（"Extraversion", "Agreeableness", "Conscientiousness", "Neuroticism", "Openness" のいずれか）。
+4. **強度 (strength)**: その行動によってFacetの傾向がどの方向にどれくらい強く表れているかを -2 〜 +2 の整数で評価。
    - +2: 非常に強い正の傾向（例: 極めて慎重、非常に計画的）
    - +1: やや正の傾向（例: 少し慎重、やや几帳面）
    -  0: 中立的
    - -1: やや負の傾向（例: やや無計画、少し大雑把）
    - -2: 非常に強い負の傾向（例: 著しく無計画・衝動的）
-4. **確信度 (confidence)**: その行動をそのFacetに割り振る解釈の一意性・妥当性を評価。
+5. **確信度 (confidence)**: その行動をそのFacetに割り振る解釈の一意性・妥当性を評価。
    - "high": 解釈が明確で一意にそのFacetに決まる
    - "medium": 複数の解釈が考えられるが妥当性が高い
    - "low": 間接的・断片的であり解釈にブレが生じうる
-5. **理由 (reason)**: なぜそのFacet・強度・確信度と判断したのかの論理的根拠を簡潔に記述。
+6. **理由 (reason)**: なぜそのFacet・強度・確信度と判断したのかの論理的根拠を簡潔に記述。
+
+【分類時の境界・方向性ガイド（重要）】
+- 新しい場所の開拓・未知の体験への挑戦意欲・多様なジャンルへの好奇心は、原則として **開放性（冒険性 / 知性 / 審美性）** を優先して割り当ててください。
+- **負の傾向（`strength: -1` または `-2`）の評価を全5特性で公平に行ってください**（ポジティブな表現に言い換えて `0` や別特性のプラスに逃がさないこと）：
+  - **外向性**: 一人の時間を好む・大人数より少数の親しい友人を好む・自分から動かず誘いに任せる（受動的）・誘いを断る → `社交性 / 活動性` 等の `-1` または `-2`（または `0`。**「少人数の友人と過ごす」を社交性プラスに誤判定しないこと**）
+  - **協調性**: 自分の意見を譲らない・頼まれ事をはっきり断る・合理的でドライな対応 → `順応性 / 利他性 / 共感性` 等の `-1` または `-2`
+  - **誠実性**: 無計画・行き当たりばったり・片付けが苦手・締め切りギリギリ → `秩序性 / 慎重さ / 自己規律` 等の `-1` または `-2`
+  - **神経症傾向**: ハプニングや他者のイライラに動揺せず冷静に対処できる・切り替えが早い → `傷つきやすさ / 不安 / 怒り` 等の `-1` または `-2`
+  - **開放性**: 定番ばかり選ぶ・新しいことや未知の体験は避ける・慣れたやり方を好む → `冒険性 / 知性 / 自由主義` 等の `-1` または `-2`
 
 【出力JSONフォーマット】
 必ず以下のJSON形式のみを出力してください。
@@ -182,10 +195,11 @@ PROMPT_STEP5_FACET_DEDUPLICATION = """あなたは性格心理学の専門家で
 次の条件を【すべて満たす場合のみ】同一のFacet Clusterへ統合（relation: "duplicate"）してください:
 1. 同じFacetを支持している
 2. 同一の出来事または同一文脈に基づいている
-3. 同一の性格傾向を示している
+3. 同一の性格傾向・同じ極性（正同士または負同士）を示している（正と負が逆のものは絶対に統合しない）
 4. 一方が他方の言い換え・補足・具体例として説明できる
 
 上記を満たさない（異なる経験・別場面・独立した行動）場合は、独立したFacet Cluster（relation: "independent"）として扱ってください。
+※重要: 元のマッピングに付いている `strength`（-2〜+2の符号を含む）や `confidence` を勝手に変更・符号反転せず、必ず元の値をそのまま引き継いでください。
 
 【出力JSONフォーマット】
 必ず以下のJSON形式のみを出力してください。
@@ -217,8 +231,9 @@ PROMPT_STEP7_EXPLANATION = """あなたは性格診断結果を説明するカ�
 2. **ハルシネーションの禁止**: 元発話や根拠データに存在しないエピソードを捏造して付け加えないでください。
 3. **新規推測の禁止**: スコアから飛躍して、データにない新たな性格特徴を勝手に推測しないでください。
 4. **内部変数名・プログラム用語の出力厳禁（最重要）**:
-   `observed_facets_count` や `trait_scores_tipi` などのJSONキー名や英数字の内部変数名を文章中にそのまま出力することは絶対に禁止です。
-   観測データが存在しない特性については、必ず「今回の対話からは、この特性に関連する具体的な行動や発言は観察されませんでした（基準値の4.0点となっています）」のように、自然で丁寧な日本語で説明してください。
+   `observed_facets_count` や `trait_scores_tipi`、`insufficient_data` などのJSONキー名や英数字の内部変数名を文章中にそのまま出力することは絶対に禁止です。
+   観測データが存在しない特性（0件）については、必ず「今回の対話からは、この特性に関連する具体的な行動や発言は観察されませんでした（基準値の4.0点となっています）」のように、自然で丁寧な日本語で説明してください。
+   観測されたFacetが1種類のみの特性については、「限られた側面からの推定であるため控えめに補正していますが、〜の傾向が見られました」のように自然に補足してください。
 5. **説明に含めるべき内容**:
    - 各Big Five特性の 1〜7 のスコア
    - スコアに寄与した主要なFacet（下位因子）
@@ -247,7 +262,7 @@ def extract_json_from_text(text: str) -> Any:
     cleaned = re.sub(r'"(\w+)\s+"(\s*:)', r'"\1"\2', cleaned)
         
     try:
-        return json.loads(cleaned)
+        return json.loads(cleaned, strict=False)
     except json.JSONDecodeError:
         # 最初と最後の { } または [ ] を探す
         first_brace = cleaned.find('{')
@@ -257,7 +272,7 @@ def extract_json_from_text(text: str) -> Any:
             # キー正規化を再適用
             sub = re.sub(r'"(\w+)\s+"(\s*:)', r'"\1"\2', sub)
             try:
-                return json.loads(sub)
+                return json.loads(sub, strict=False)
             except json.JSONDecodeError:
                 pass
                 
@@ -267,7 +282,7 @@ def extract_json_from_text(text: str) -> Any:
             sub = cleaned[first_bracket:last_bracket+1]
             sub = re.sub(r'"(\w+)\s+"(\s*:)', r'"\1"\2', sub)
             try:
-                return json.loads(sub)
+                return json.loads(sub, strict=False)
             except json.JSONDecodeError:
                 pass
                 
@@ -367,6 +382,40 @@ def step3_first_stage_dedup(
         return data
     return []
 
+def _enforce_ec_mapping_limits(mappings: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """
+    1つのECあたり、同一Traitは1件のみ・合計最大2件までに制限する安全ガード。
+    同一特性内のスコア水増しや過剰マッピングを物理的に防止します。
+    """
+    filtered = []
+    ec_seen_traits: Dict[str, set] = {}
+    ec_counts: Dict[str, int] = {}
+
+    for m in mappings:
+        ec_id = str(m.get("evidence_cluster_id", "")).strip()
+        raw_facet = str(m.get("facet", "")).strip()
+        if raw_facet:
+            m["facet"] = raw_facet
+        trait_info = scoring.get_trait_for_facet(raw_facet) if raw_facet else None
+        if trait_info:
+            trait_key, _ = trait_info
+        else:
+            raw_trait = str(m.get("trait", "")).strip()
+            trait_key = scoring.BIG_FIVE_TRAITS.get(raw_trait, raw_trait)
+
+        if ec_id:
+            seen = ec_seen_traits.setdefault(ec_id, set())
+            cnt = ec_counts.get(ec_id, 0)
+            if cnt >= 2 or (trait_key and trait_key in seen):
+                continue
+            if trait_key:
+                seen.add(trait_key)
+            ec_counts[ec_id] = cnt + 1
+
+        filtered.append(m)
+
+    return filtered
+
 def step4_state_estimation(
     evidence_clusters: List[Dict[str, Any]],
     client: Any = None,
@@ -382,11 +431,12 @@ def step4_state_estimation(
     resp_text = call_gemini_api(prompt, system_instruction=PROMPT_STEP4_STATE_MAPPING, client=client, model_name=model_name)
     data = extract_json_from_text(resp_text)
     
+    mappings = []
     if isinstance(data, dict) and "facet_mappings" in data:
-        return data["facet_mappings"]
+        mappings = data["facet_mappings"]
     elif isinstance(data, list):
-        return data
-    return []
+        mappings = data
+    return _enforce_ec_mapping_limits(mappings)
 
 def step5_second_stage_dedup(
     facet_mappings: List[Dict[str, Any]],
@@ -437,11 +487,35 @@ def step5_second_stage_dedup(
                 clusters = data["facet_evidence_clusters"]
             elif isinstance(data, list):
                 clusters = data
-                
+
+            # ステップ4の strength（特に負の値 -1/-2）がLLMにより反転・改変されるのを防ぐため元の値を引き継ぐ
+            mapping_by_id = {str(m.get("mapping_id", "")): m for m in mappings if m.get("mapping_id")}
+            conf_rank = {"high": 3, "高": 3, "medium": 2, "med": 2, "中": 2, "low": 1, "低": 1}
+
             for c in clusters:
-                if "facet_cluster_id" not in c:
-                    c["facet_cluster_id"] = f"FC{fc_counter:03d}"
-                    fc_counter += 1
+                c["facet_cluster_id"] = f"FC{fc_counter:03d}"
+                fc_counter += 1
+
+                member_ids = [str(mid) for mid in (c.get("member_mapping_ids") or []) if str(mid) in mapping_by_id]
+                rep_id = str(c.get("representative_mapping_id", ""))
+                if rep_id not in mapping_by_id and member_ids:
+                    rep_id = member_ids[0]
+
+                if member_ids:
+                    member_objs = [mapping_by_id[mid] for mid in member_ids]
+                    # 代表または絶対値が最大の元のstrengthを採用し、LLMによる符号反転を完全に防ぐ
+                    best_member = max(
+                        member_objs,
+                        key=lambda obj: (abs(float(obj.get("strength", 0))), conf_rank.get(str(obj.get("confidence", "medium")).lower(), 2))
+                    )
+                    rep_obj = mapping_by_id.get(rep_id, best_member)
+                    c["strength"] = rep_obj.get("strength", best_member.get("strength", 0))
+                    c["confidence"] = rep_obj.get("confidence", best_member.get("confidence", "medium"))
+                elif rep_id in mapping_by_id:
+                    rep_obj = mapping_by_id[rep_id]
+                    c["strength"] = rep_obj.get("strength", c.get("strength", 0))
+                    c["confidence"] = rep_obj.get("confidence", c.get("confidence", "medium"))
+
                 all_facet_clusters.append(c)
                 
     return all_facet_clusters
@@ -481,11 +555,13 @@ ALL_BIG_FIVE_TRAITS = [
 def run_intermediate_analysis(
     utterances: List[Dict[str, Any]],
     client: Any = None,
-    model_name: str = "gemini-3.5-flash-lite"
+    model_name: str = "gemini-3.5-flash-lite",
+    include_step5: bool = False
 ) -> Dict[str, Any]:
     """
-    ステップ2〜5を実行し、現在対話から観測できている特性・未観測の特性を特定します。
-    対話の話題転換や終了判定を行うための軽量な中間解析です。
+    ステップ2〜4を実行し、現在対話から観測できている特性・未観測の特性を特定します。
+    処理速度向上のため、通常の中間ターンでは重いステップ5（重複統合）を省略し、
+    終了条件を満たした場合（または include_step5=True の場合）のみステップ5まで実行します。
     """
     # ユーザ発話がない場合は未観測のまま即座に返す
     user_utterances = [u for u in utterances if u.get("speaker") == "user" and u.get("text", "").strip()]
@@ -495,6 +571,8 @@ def run_intermediate_analysis(
             "unobserved_traits": list(ALL_BIG_FIVE_TRAITS),
             "observed_facets": [],
             "fc_count": 0,
+            "facet_type_counts": {t: 0 for t in ALL_BIG_FIVE_TRAITS},
+            "traits_with_2plus": 0,
             "is_ready_to_finish": False,
             "facet_clusters": []
         }
@@ -508,6 +586,8 @@ def run_intermediate_analysis(
                 "unobserved_traits": list(ALL_BIG_FIVE_TRAITS),
                 "observed_facets": [],
                 "fc_count": 0,
+                "facet_type_counts": {t: 0 for t in ALL_BIG_FIVE_TRAITS},
+                "traits_with_2plus": 0,
                 "is_ready_to_finish": False,
                 "facet_clusters": []
             }
@@ -518,32 +598,56 @@ def run_intermediate_analysis(
         # ステップ4: State推定
         facet_mappings = step4_state_estimation(evidence_clusters, client=client, model_name=model_name)
         
-        # ステップ5: 第2段階統合
-        facet_clusters = step5_second_stage_dedup(facet_mappings, client=client, model_name=model_name)
-        
-        # 観測された特性・Facetの集計
+        # 観測された特性・Facetの集計（ステップ4結果から直接カウント可能・scoring.pyと同じ正規化ルールを使用）
         observed_traits_set = set()
         observed_facets = []
-        for fc in facet_clusters:
-            trait = fc.get("trait")
-            facet = fc.get("facet")
+        facet_types_per_trait: Dict[str, set] = {t: set() for t in ALL_BIG_FIVE_TRAITS}
+
+        for item in facet_mappings:
+            raw_facet = item.get("facet", "")
+            trait_info = scoring.get_trait_for_facet(raw_facet) if raw_facet else None
+            if trait_info:
+                trait, _ = trait_info
+                facet_norm = scoring.normalize_facet_name(raw_facet)
+            else:
+                raw_trait = item.get("trait", "")
+                trait = scoring.BIG_FIVE_TRAITS.get(raw_trait, raw_trait)
+                facet_norm = scoring.normalize_facet_name(raw_facet) if raw_facet else ""
+
             if trait and trait in ALL_BIG_FIVE_TRAITS:
                 observed_traits_set.add(trait)
-            if facet and facet not in observed_facets:
-                observed_facets.append(facet)
+                if facet_norm:
+                    facet_types_per_trait[trait].add(facet_norm)
+            if facet_norm and facet_norm not in observed_facets:
+                observed_facets.append(facet_norm)
                 
         observed_traits = [t for t in ALL_BIG_FIVE_TRAITS if t in observed_traits_set]
         unobserved_traits = [t for t in ALL_BIG_FIVE_TRAITS if t not in observed_traits_set]
-        
-        # 終了判定基準: 全5特性が網羅され、かつ十分な根拠（FC >= 7個以上、各特性2〜3個が目安）が得られるまで終了させない
-        is_ready = (len(observed_traits) >= 5) and (len(facet_clusters) >= 7)
+
+        # 各特性のFacet種類数（2種類以上あるものを「データ充足」と判定）
+        facet_type_counts = {t: len(s) for t, s in facet_types_per_trait.items()}
+        traits_with_2plus = sum(1 for c in facet_type_counts.values() if c >= 2)
+
+        # 終了判定基準: 全5特性それぞれで2種類以上のFacetが観測されるまで終了させない
+        # （セーフティ: ユーザ発話15往復で強制終了はapp.py側で処理）
+        is_ready = (traits_with_2plus >= 5)
+
+        # ステップ5は「終了条件を満たした時」または「明示的に要求された時」だけ実行して高速化
+        facet_clusters = []
+        if include_step5 or is_ready:
+            facet_clusters = step5_second_stage_dedup(facet_mappings, client=client, model_name=model_name)
         
         return {
             "observed_traits": observed_traits,
             "unobserved_traits": unobserved_traits,
             "observed_facets": observed_facets,
-            "fc_count": len(facet_clusters),
+            "fc_count": len(facet_clusters) if facet_clusters else len(facet_mappings),
+            "facet_type_counts": facet_type_counts,
+            "traits_with_2plus": traits_with_2plus,
             "is_ready_to_finish": is_ready,
+            "evidence_list": evidence_list,
+            "evidence_clusters": evidence_clusters,
+            "facet_mappings": facet_mappings,
             "facet_clusters": facet_clusters
         }
     except Exception as e:
@@ -554,6 +658,8 @@ def run_intermediate_analysis(
             "unobserved_traits": list(ALL_BIG_FIVE_TRAITS),
             "observed_facets": [],
             "fc_count": 0,
+            "facet_type_counts": {t: 0 for t in ALL_BIG_FIVE_TRAITS},
+            "traits_with_2plus": 0,
             "is_ready_to_finish": False,
             "facet_clusters": []
         }
@@ -563,23 +669,38 @@ def run_cope_pipeline(
     session_id: str = "default_session",
     client: Any = None,
     model_name: str = "gemini-3.5-flash-lite",
-    lambda_param: float = 0.8,
-    gamma_param: float = 0.5
+    lambda_param: float = 1.5,
+    gamma_param: float = 1.0,
+    cached_analysis: Optional[Dict[str, Any]] = None
 ) -> Dict[str, Any]:
     """
     CoPE 全7ステップの推論パイプラインを実行し、全中間JSONおよび結果を返します。
+    cached_analysis に step2〜5 の中間解析結果（facet_clusters）が含まれている場合は
+    再抽出を行わずそのまま引き継いでステップ6〜7を計算します。
     """
-    # ステップ2: Evidence抽出
-    evidence_list = step2_extract_evidence(utterances, client=client, model_name=model_name)
-    
-    # ステップ3: 第1段階統合
-    evidence_clusters = step3_first_stage_dedup(evidence_list, client=client, model_name=model_name)
-    
-    # ステップ4: State推定
-    facet_mappings = step4_state_estimation(evidence_clusters, client=client, model_name=model_name)
-    
-    # ステップ5: 第2段階統合
-    facet_clusters = step5_second_stage_dedup(facet_mappings, client=client, model_name=model_name)
+    if cached_analysis and cached_analysis.get("facet_clusters"):
+        evidence_list = cached_analysis.get("evidence_list", [])
+        evidence_clusters = cached_analysis.get("evidence_clusters", [])
+        facet_mappings = cached_analysis.get("facet_mappings", [])
+        facet_clusters = cached_analysis.get("facet_clusters", [])
+    elif cached_analysis and cached_analysis.get("facet_mappings"):
+        # ステップ2〜4まではキャッシュを使用し、未実行のステップ5のみ実施
+        evidence_list = cached_analysis.get("evidence_list", [])
+        evidence_clusters = cached_analysis.get("evidence_clusters", [])
+        facet_mappings = cached_analysis.get("facet_mappings", [])
+        facet_clusters = step5_second_stage_dedup(facet_mappings, client=client, model_name=model_name)
+    else:
+        # ステップ2: Evidence抽出
+        evidence_list = step2_extract_evidence(utterances, client=client, model_name=model_name)
+        
+        # ステップ3: 第1段階統合
+        evidence_clusters = step3_first_stage_dedup(evidence_list, client=client, model_name=model_name)
+        
+        # ステップ4: State推定
+        facet_mappings = step4_state_estimation(evidence_clusters, client=client, model_name=model_name)
+        
+        # ステップ5: 第2段階統合
+        facet_clusters = step5_second_stage_dedup(facet_mappings, client=client, model_name=model_name)
     
     # ステップ6: Traitスコア計算 (確定プログラム)
     scores_result = scoring.calculate_trait_scores(

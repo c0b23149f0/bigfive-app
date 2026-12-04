@@ -15,8 +15,10 @@ Big Five特性のスコアを確定的に計算します。
 3. 根拠件数による飽和補正係数 C_f:
    C_f = 1 - e^{-\lambda N_f}  (N_f は独立なFacetクラスタ数)
 4. 観測Facet数による飽和補正係数 C_T と特性スコア S_T^* (-2 ~ +2):
-   C_T = 1 - e^{-\gamma |O_T|}  (|O_T| は観測されたFacetの種類数)
-   S_T^* = C_T \cdot \frac{1}{|O_T|} \sum_{f \in O_T} (C_f \cdot \bar{s}_f)
+   - 観測Facet種類数 |O_T| > 0 の場合:
+     C_T = 1 - e^{-\gamma |O_T|}  (|O_T| は観測されたFacetの種類数, \gamma = 1.0)
+     S_T^* = C_T \cdot \frac{1}{|O_T|} \sum_{f \in O_T} (C_f \cdot \bar{s}_f)
+   - |O_T| == 0 の場合: 観測データなしとして S_T^* = 0.0 (TIPI基準値 4.0) に固定
 5. TIPI-J互換スケール S_T (1.0 ~ 7.0, 0.5刻み):
    S_T = \frac{\text{round}(2 \cdot (4 + 1.5 \cdot S_T^*))}{2}
 """
@@ -178,7 +180,7 @@ def parse_strength(strength: Any) -> float:
 
 def calculate_facet_level_score(
     clusters: List[Dict[str, Any]], 
-    lambda_param: float = 0.8
+    lambda_param: float = 1.5
 ) -> Dict[str, Any]:
     """
     1つのFacetに対するFacet Clusterリストから、Facetスコアと補正値を計算します。
@@ -186,7 +188,7 @@ def calculate_facet_level_score(
     Args:
         clusters: そのFacetに属するFacet Cluster (FC) のリスト
                   各要素は {'strength': float, 'confidence': str/float, ...}
-        lambda_param: 根拠件数飽和補正のパラメータ \lambda (デフォルト 0.8)
+        lambda_param: 根拠件数飽和補正のパラメータ \lambda (デフォルト 1.5)
     
     Returns:
         {
@@ -239,8 +241,8 @@ def convert_to_tipi_scale(score_star: float) -> float:
 
 def calculate_trait_scores(
     facet_evidence_clusters: List[Dict[str, Any]],
-    lambda_param: float = 0.8,
-    gamma_param: float = 0.5
+    lambda_param: float = 1.5,
+    gamma_param: float = 1.0
 ) -> Dict[str, Any]:
     """
     第2段階統合後のFacet Evidence Clusterリストから、Big Five全5特性のスコアを計算します。
@@ -259,8 +261,8 @@ def calculate_trait_scores(
                 },
                 ...
             ]
-        lambda_param: Facet根拠件数の飽和補正パラメータ (デフォルト 0.8)
-        gamma_param: 観測Facet数の飽和補正パラメータ (デフォルト 0.5)
+        lambda_param: Facet根拠件数の飽和補正パラメータ (デフォルト 1.5)
+        gamma_param: 観測Facet数の飽和補正パラメータ (デフォルト 1.0)
         
     Returns:
         {
@@ -345,13 +347,16 @@ def calculate_trait_scores(
         o_t_count = len(observed_facets)
         
         if o_t_count > 0:
+            # 1種類以上観測されていれば飽和補正 C_T に従って計算（1種類の時は控えめに補正される）
             c_t = 1.0 - math.exp(-gamma_param * o_t_count)
             avg_facet_score = sum_facet_corrected / o_t_count
             s_t_star = c_t * avg_facet_score
+            insufficient = False
         else:
             c_t = 0.0
             avg_facet_score = 0.0
             s_t_star = 0.0
+            insufficient = True
             
         tipi_score = convert_to_tipi_scale(s_t_star)
         
@@ -363,6 +368,7 @@ def calculate_trait_scores(
             'tipi_score': tipi_score,
             'c_t': c_t,
             'observed_facets_count': o_t_count,
+            'insufficient_data': insufficient,
             'facets': observed_facets
         }
         
