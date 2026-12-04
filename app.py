@@ -502,14 +502,18 @@ elif st.session_state.step == 'chat':
 
                 with st.chat_message("assistant"):
                     with st.spinner("入力中..."):
-                        if user_turns >= 2:
+                        # 方法A: 中間解析は2ターンごと（偶数ターン）および最終ターン(15往復目)のみ実行し、
+                        # 奇数ターンの待ち時間を大幅に短縮する（最終計算の精度は変わらない）
+                        if user_turns >= 2 and (user_turns % 2 == 0 or user_turns >= 15):
                             analysis_res = pipeline.run_intermediate_analysis(utterances)
-                            # 一時的なAPI/JSONエラー時はこれまでの進捗を上書きせず維持する
-                            if "error" not in analysis_res:
+                            # 一時的なAPI/JSONエラーや空抽出でこれまでの進捗が0にリセットされるのを防ぐ
+                            prev_total = sum(st.session_state.analysis_status.get("facet_type_counts", {}).values())
+                            new_total = sum(analysis_res.get("facet_type_counts", {}).values())
+                            if "error" not in analysis_res and (new_total > 0 or prev_total == 0):
                                 st.session_state.analysis_status = analysis_res
-                            # 終了条件: 全5特性それぞれで2種類以上のFacetが観測されるまで終了させない
-                            # （セーフティ上限: ユーザー発話15往復で終了）
-                            is_ready = st.session_state.analysis_status.get("is_ready_to_finish", False) or (user_turns >= 15)
+                        # 終了条件: 全5特性それぞれで2種類以上のFacetが観測されるまで終了させない
+                        # （セーフティ上限: ユーザー発話15往復で終了）
+                        is_ready = st.session_state.analysis_status.get("is_ready_to_finish", False) or (user_turns >= 15)
 
                         if is_ready:
                             # --- 2A. 終了条件達成時は新しい質問を作らず、締めくくり発話だけを返す ---
