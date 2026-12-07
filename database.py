@@ -56,13 +56,16 @@ def init_db():
             writer = csv.writer(f)
             writer.writerow(HEADER)
 
-def save_tipi_results(tipi_raw_data: dict, scores: dict) -> str:
+def save_tipi_results(tipi_raw_data: dict, scores: dict, participant_name: str = "") -> str:
     """
     心理テスト（TIPI-J）の回答とスコアを記録し、新規の回答者IDを返します。
+    participant_name が指定された場合は、同姓同名による重複を防ぐため「名前_日時ID」形式にします。
     """
     init_db()
     
-    subject_id = datetime.now().strftime("%Y%m%d%H%M%S")
+    timestamp_id = datetime.now().strftime("%Y%m%d%H%M%S")
+    clean_name = participant_name.strip() if participant_name else ""
+    subject_id = f"{clean_name}_{timestamp_id}" if clean_name else timestamp_id
     current_time = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     
     q_keys = list(tipi_raw_data.keys())

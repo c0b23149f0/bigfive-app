@@ -301,20 +301,25 @@ if st.session_state.step == 'consent':
     ---
 
     **【データの取り扱いについて】**
-    * 本実験で収集した回答や対話内容などのデータは、学術研究の目的にのみ使用します。氏名や住所など、個人を直接特定する情報は収集しません。
+    * 本実験で収集した回答や対話内容などのデータは、学術研究の目的にのみ使用します。ご入力いただくお名前は参加確認のためにのみ用い、研究データと切り離して管理します。
     * 研究成果は、学会発表や学術論文などで公表される場合がありますが、個人が特定される形で公表することはありません。
     * 実験への参加は任意です。参加を希望しない場合や、途中で参加を中止した場合でも、不利益を受けることはありません。
     
-    上記の説明をお読みいただき、研究の目的や内容、データの取り扱いについてご理解・ご同意いただける場合は、以下のチェックボックスにチェックを入れ、「実験を開始する」ボタンを押してください。
+    上記の説明をお読みいただき、研究の目的や内容、データの取り扱いについてご理解・ご同意いただける場合は、お名前をご入力のうえ以下のチェックボックスにチェックを入れ、「実験を開始する」ボタンを押してください。
     """)
     
+    participant_name = st.text_input("お名前（参加確認用・必須）", placeholder="例：山田 太郎")
     agree = st.checkbox("上記の説明を理解し、研究への参加に同意します。")
     if st.button("実験を開始する（性格アンケートへ） ➔", type="primary"):
-        if agree:
+        cleaned_name = participant_name.strip()
+        if not cleaned_name:
+            st.warning("参加確認のため、お名前を入力してください。")
+        elif not agree:
+            st.warning("参加に同意いただける場合はチェックボックスにチェックを入れてください。")
+        else:
+            st.session_state.participant_name = cleaned_name
             st.session_state.step = 'tipi_j'
             st.rerun()
-        else:
-            st.warning("参加に同意いただける場合はチェックボックスにチェックを入れてください。")
 
 elif st.session_state.step == 'tipi_j':
     st.title("📝 性格診断テスト（TIPI-J）")
@@ -343,8 +348,9 @@ elif st.session_state.step == 'tipi_j':
                 scores = calculate_tipi_scores(answers_points)
                 st.session_state.last_scores = scores
                 
-                # データベースに保存
-                subject_id = database.save_tipi_results(raw_data, scores)
+                # データベースに保存（同姓同名での衝突を防ぐため、ID欄に「名前_日時」を記録）
+                participant_name = st.session_state.get("participant_name", "")
+                subject_id = database.save_tipi_results(raw_data, scores, participant_name=participant_name)
                 st.session_state.subject_id = subject_id
                 
                 # 中間確認画面をスキップし、直接AIとの対話画面へ遷移！
